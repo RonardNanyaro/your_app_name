@@ -108,13 +108,19 @@ class AttendanceProvider extends ChangeNotifier {
   }
 
   // ============================================================
-  // LOAD HISTORY
+  // LOAD HISTORY - ✅ Added forceReload parameter
   // ============================================================
-  Future<void> loadHistory({int days = 30}) async {
+  Future<void> loadHistory({int days = 30, bool forceReload = false}) async {
     _isLoading = true;
     notifyListeners();
     try {
+      // ✅ Clear history if force reload
+      if (forceReload) {
+        _history = [];
+        notifyListeners();
+      }
       _history = await _repository.getAttendanceHistory(days: days);
+      debugPrint('✅ Loaded ${_history.length} history records');
     } catch (e) {
       debugPrint('Error loading history: $e');
     } finally {
@@ -139,7 +145,17 @@ class AttendanceProvider extends ChangeNotifier {
   }
 
   // ============================================================
-  // CHECK IN
+  // ✅ REFRESH HISTORY - New method
+  // ============================================================
+  Future<void> refreshHistory({int days = 30}) async {
+    await loadHistory(days: days, forceReload: true);
+    await loadTodayStatus();
+    await getVerificationStatus();
+    notifyListeners();
+  }
+
+  // ============================================================
+  // CHECK IN - ✅ Fixed to reload history
   // ============================================================
   Future<Map<String, dynamic>> checkIn({
     required String facePhotoBase64,
@@ -163,8 +179,12 @@ class AttendanceProvider extends ChangeNotifier {
       );
 
       if (result['success']) {
+        // ✅ Reload all data after successful check-in
         await loadTodayStatus();
         await loadDashboardStats();
+        await loadHistory(days: 30, forceReload: true);  // ✅ Force reload history
+        await getVerificationStatus();
+        debugPrint('✅ Check-in successful, data reloaded');
       } else {
         _errorMessage = result['error'];
       }
@@ -180,7 +200,7 @@ class AttendanceProvider extends ChangeNotifier {
   }
 
   // ============================================================
-  // CHECK IN WITH BEACON
+  // CHECK IN WITH BEACON - ✅ Fixed to reload history
   // ============================================================
   Future<Map<String, dynamic>> checkInWithBeacon({
     required String beaconId,
@@ -215,9 +235,13 @@ class AttendanceProvider extends ChangeNotifier {
           debugPrint('📴 Offline mode: Check-in saved locally');
           _errorMessage = 'Saved offline. Will sync when online.';
         } else {
+          // ✅ Reload all data after successful check-in
           await loadTodayStatus();
           await loadDashboardStats();
+          await loadHistory(days: 30, forceReload: true);  // ✅ Force reload history
+          await getVerificationStatus();
           _isCheckedIn = true;
+          debugPrint('✅ Beacon check-in successful, data reloaded');
         }
       } else {
         _errorMessage = result['error'];
@@ -235,7 +259,7 @@ class AttendanceProvider extends ChangeNotifier {
   }
 
   // ============================================================
-  // CHECKOUT
+  // CHECKOUT - ✅ Fixed to reload history
   // ============================================================
   Future<Map<String, dynamic>> checkout({
     required String facePhotoBase64,
@@ -286,8 +310,11 @@ class AttendanceProvider extends ChangeNotifier {
           debugPrint('   Missed: $_missedVerifications');
         }
         
+        // ✅ Reload all data after successful checkout
         await loadDashboardStats();
+        await loadHistory(days: 30, forceReload: true);  // ✅ Force reload history
         await getVerificationStatus();
+        debugPrint('✅ Checkout successful, data reloaded');
         
         return {
           ...result,
@@ -449,6 +476,7 @@ class AttendanceProvider extends ChangeNotifier {
       
       if (result['success'] == true) {
         await getVerificationStatus();
+        await loadHistory(days: 30, forceReload: true);  // ✅ Reload history after verification
         return result;
       }
       
@@ -514,7 +542,7 @@ class AttendanceProvider extends ChangeNotifier {
       loadTodayStatus(),
       loadSchedule(),
       loadDashboardStats(),
-      loadHistory(),
+      loadHistory(days: 30, forceReload: true),
       getVerificationStatus(),
     ]);
   }

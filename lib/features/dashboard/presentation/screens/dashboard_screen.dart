@@ -27,10 +27,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _attendanceProvider = getIt<AttendanceProvider>();
     
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _dashboardProvider.loadDashboardData();
-      _attendanceProvider.loadTodayStatus();
-      _attendanceProvider.getVerificationStatus();
+      _loadInitialData();
     });
+  }
+
+  Future<void> _loadInitialData() async {
+    await _refreshAll(_dashboardProvider, _attendanceProvider);
   }
 
   @override
@@ -600,32 +602,36 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (result['success'] == true) {
         final hasIssues = provider.pendingVerifications > 0 || provider.missedVerifications > 0;
         
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(result['message'] ?? 'Checked out successfully'),
-                if (hasIssues)
-                  const Text(
-                    'Verification issues logged for HR review',
-                    style: TextStyle(fontSize: 12),
-                  ),
-              ],
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(result['message'] ?? 'Checked out successfully'),
+                  if (hasIssues)
+                    const Text(
+                      'Verification issues logged for HR review',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                ],
+              ),
+              backgroundColor: hasIssues ? Colors.orange : Colors.green,
+              duration: const Duration(seconds: 4),
             ),
-            backgroundColor: hasIssues ? Colors.orange : Colors.green,
-            duration: const Duration(seconds: 4),
-          ),
-        );
+          );
+        }
         await _refreshAll(_dashboardProvider, _attendanceProvider);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['error'] ?? 'Checkout failed'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result['error'] ?? 'Checkout failed'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -781,11 +787,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     DashboardProvider dashboardProvider,
     AttendanceProvider attendanceProvider,
   ) async {
-    await Future.wait([
-      dashboardProvider.loadDashboardData(),
-      attendanceProvider.loadTodayStatus(),
-      attendanceProvider.getVerificationStatus(),
-    ]);
+    try {
+      await Future.wait<void>([
+        dashboardProvider.loadDashboardData(),
+        attendanceProvider.loadTodayStatus(),
+        attendanceProvider.getVerificationStatus(),
+        attendanceProvider.loadHistory(days: 30, forceReload: true),
+      ]);
+      debugPrint('✅ Dashboard refreshed successfully');
+    } catch (e) {
+      debugPrint('❌ Error refreshing dashboard: $e');
+    }
   }
 
   String _getVerificationMessage(int pending, int missed) {
@@ -878,14 +890,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildRecentActivity(dynamic stats) {
     final activities = stats.recentActivities ?? [];
 
-    // ✅ Add detailed attendance summary
     final presentDays = stats.presentDays ?? 0;
     final lateDays = stats.lateDays ?? 0;
     final absentDays = stats.absentDays ?? 0;
     final earlyDepartures = stats.earlyDepartures ?? 0;
     final totalDays = stats.workingDays ?? 0;
 
-    // ✅ Create activity items with attendance data
     List<Map<String, dynamic>> attendanceActivities = [];
 
     if (presentDays > 0) {
@@ -928,7 +938,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       });
     }
 
-    // If there are recent activities from API, add them too
     final recentActivities = activities.map((activity) {
       return {
         'title': activity['title'] ?? 'Unknown',
@@ -939,7 +948,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       };
     }).toList();
 
-    // Combine both lists, prioritize attendance summary
     final allActivities = [
       ...attendanceActivities,
       ...recentActivities.where((a) => !attendanceActivities.any((b) => b['type'] == a['type'])),
@@ -984,7 +992,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    // Show total summary at top
     final totalAttended = presentDays + lateDays;
     final attendanceSummary = totalDays > 0 
         ? '$totalAttended / $totalDays days attended'
@@ -1030,7 +1037,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             activity['title'] ?? 'Unknown',
             activity['time'] ?? 'Just now',
             activity['status'] ?? 'Completed',
-            activity['color'] ?? Colors.grey,
+            activity['color'] as Color,
           )),
           if (allActivities.length > 5)
             Padding(
