@@ -29,34 +29,30 @@ class Env {
   static bool get isProd => _current == Environment.prod;
   
   static String get baseUrl {
-    // Web
+    // Web (local development)
     if (kIsWeb) {
       return 'http://127.0.0.1:8000';
     }
     
-    // Android (Phone)
+    // Android
     if (Platform.isAndroid) {
       final isEmulator = Platform.environment.containsKey('EMULATOR') ||
                          Platform.environment.containsKey('ANDROID_EMULATOR');
       
       if (isEmulator) {
-        return 'http://10.0.2.2:8000';
+        return 'http://10.0.2.2:8000';  // Emulator
       } else {
-        // ✅ NGROK URL (Mobile Data / Different WiFi)
-        return 'https://scribing-repave-pentagon.ngrok-free.dev';
+        return 'https://hr-attendance-system-gojk.onrender.com';  // ✅ Real device
       }
     }
     
     // iOS
     if (Platform.isIOS) {
-      return 'http://127.0.0.1:8000';
+      return 'https://hr-attendance-system-gojk.onrender.com';
     }
     
-    return 'http://127.0.0.1:8000';
+    return 'https://hr-attendance-system-gojk.onrender.com';
   }
-  
-  // ✅ Remove apiBaseUrl - we'll construct it in ApiEndpoints
-  // static String get apiBaseUrl => '$baseUrl/api';
   
   static int get imageCompressionQuality {
     switch (_current) {
